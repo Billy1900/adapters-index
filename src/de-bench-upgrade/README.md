@@ -127,7 +127,7 @@ See [machine-readable results](parity_experiment.json),
 [execution/recovery plan](parity-plan.md). Five paired sanity tasks are separate
 (original 2/5, Harbor 3/5) and excluded from the three formal scores.
 
-The [adapter PR](https://github.com/harbor-framework/adapters/pull/135) contains
+The [adapter PR](https://github.com/harbor-index/adapters/pull/82) contains
 both the adapter and [original-runner transport adaptation](scripts/parity_original_container.py).
 There is no separate published upstream-runner fork. The [dataset registration PR](https://github.com/harbor-framework/harbor-datasets/pull/348) is submitted.
 The [complete sanitized evidence archive](https://github.com/Billy1900/de-bench-upgrade-parity/blob/7f4397c36e0f84eba6460e32fd297fb6f56a27da/de-bench-upgrade-parity-complete.tar.gz) is published via GitHub LFS.
