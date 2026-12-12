@@ -214,9 +214,15 @@ is a maintainer decision, not implied by structural validation.
   file. Earlier byte-matched pairs were retained; the custom-file loader removes
   one terminal newline. See the revision ledger in `parity-plan.md`. The floating
   model alias does not establish immutable backend weights.
-- ChatGPT subscription usage was recorded; no attributable USD charge is exposed,
-  so cost is unknown rather than zero. Local runtime lacks the upstream `af` CLI
-  on both sides. These limitations require reviewer consideration.
+- Estimated token cost for the 372 formal runs is **$312.64**, using
+  [GPT-6 Astra Standard API rates](https://developers.openai.com/api/docs/models/gpt-6-astra):
+  8,656,926 uncached input tokens at $10/M, 166,621,696 cached input tokens
+  at $1/M, and 1,188,930 output tokens at $50/M. Reasoning tokens are included
+  in output and are not charged twice. This API-equivalent estimate excludes
+  sanity runs, superseded attempts and infrastructure; execution used a ChatGPT
+  subscription. See `validation/token-cost-estimate.json` for the calculation.
+- Local runtime lacks the upstream `af` CLI on both sides. This limitation
+  requires reviewer consideration.
 - No task checks, thresholds, prompts, or reference fixes were rewritten. No tasks
   are excluded from the pinned corpus. Updating the upstream pin requires a new
   inventory and validation, rather than silently accepting a newer tree.
