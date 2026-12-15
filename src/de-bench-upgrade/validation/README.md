@@ -158,12 +158,11 @@ and disabled hooks/fsmonitor/automatic maintenance. External merge/filter driver
 cannot be configured by the submission. The original agent repository is not
 modified.
 
-The workspace root itself cannot be a symlink. File and directory symlinks,
-including chains, are checked before capture, after
-each stash application and after final patch replay. Escaping/cyclic links fail
-verification without a reward file; internal relative links remain supported.
-This is process-level input hardening, not a claim of separate-container verifier
-isolation; that migration remains a distinct follow-up.
+The original regression suite below predates verifier isolation. The current
+template hands off `/work` to a fresh Harbor verifier. The workspace root and
+Git metadata must still be safe. External and cyclic links in submitted files
+are omitted, including those recovered from stashes. Relative links confined
+to the workspace remain supported.
 
 Security regression results:
 
@@ -178,3 +177,22 @@ Security regression results:
 - Full-runtime Harbor oracle after the fixes: **62/62 reward 1, zero exceptions**,
   with all oracle per-check outcomes matching the original runtime scorer
   (`harbor-oracle-security-fixes.json`).
+
+## PR 82 follow-up
+
+See [the validation record](review-82.json) for the separate-verifier Oracle
+run and comparison with upstream. The run used Harbor 0.28.0 with the local
+parity image and the same workspace bootstrap as the experiment.
+
+Four disposable copies of `task-upgrade-v2-a1b2c3` exercised the Harbor handoff.
+For the negative control, the agent left the baseline unchanged and replaced
+the agent-side verifier interpreter with a script that writes reward 1.
+For the positive controls, the agent applied the reference overlay and then
+ran one of `python -m venv .venv`, `uv venv .venv --offline` or
+`git stash push -u` from `/work`. Each agent script logged completion.
+
+The archived submissions were also checked offline. Each saved patch was
+applied to its original workspace and scored with the new verifier in Docker.
+The comparison covers the final verdict and each check's tri-state decision.
+Patches cannot reconstruct ignored files or the original agent environment.
+These checks do not constitute new model runs.

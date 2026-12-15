@@ -8,6 +8,7 @@ import argparse
 import base64
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -59,14 +60,14 @@ def validate_sessions(paths, update_quota=True):
             if event.get('type') == 'turn_context':
                 contexts.append((payload.get('model'), payload.get('effort')))
             if event.get('type') == 'event_msg' and payload.get('type') == 'token_count':
-                quota = payload.get('rate_limits') or quota
+                quota = payload.get('rate_limits')
     if not versions or set(versions) != {'0.163.0'}:
         raise RuntimeError(f'Unverified Codex version: {versions}')
     if not contexts or set(contexts) != {(MODEL, 'medium')}:
         raise RuntimeError(f'Unverified actual model/effort: {contexts}')
-    if quota and update_quota:
+    if update_quota:
         # Persist non-secret capacity evidence; opaque credit units are not USD.
-        write(OUTPUT/'latest-quota.json', quota)
+        write(OUTPUT/'latest-quota.json', quota or {})
 
 
 def check_quota():
@@ -81,9 +82,21 @@ def check_quota():
     if not path.exists():
         raise RuntimeError('No observed subscription quota; inspect the connectivity probe first')
     quota = json.loads(path.read_text())
+    if not isinstance(quota, dict):
+        raise RuntimeError('Invalid subscription quota')
+    observed = False
     for window in ('primary', 'secondary'):
-        if (quota.get(window) or {}).get('used_percent', 0) >= 90:
+        value = quota.get(window)
+        if value is None:
+            continue
+        used = value.get('used_percent') if isinstance(value, dict) else None
+        if type(used) not in (int, float) or not math.isfinite(used) or not 0 <= used <= 100:
+            raise RuntimeError(f'Invalid subscription usage for {window}')
+        observed = True
+        if used >= 90:
             raise RuntimeError('Subscription usage reached 90%; pause before another trial')
+    if not observed:
+        raise RuntimeError('No observed subscription usage')
     if quota.get('spend_control_reached') or quota.get('rate_limit_reached_type'):
         raise RuntimeError('Provider reports a usage limit; pause before another trial')
 
@@ -119,8 +132,11 @@ def audit_pair(task_id, phase):
             if event.get('type') == 'session_meta':
                 base = (value.get('base_instructions') or {}).get('text')
             if event.get('type') == 'turn_context':
-                context = {k: value.get(k) for k in
+                current = {k: value.get(k) for k in
                            ('model', 'effort', 'cwd', 'approval_policy', 'sandbox_policy')}
+                if any(v is None for v in current.values()) or (context is not None and current != context):
+                    raise RuntimeError(f'Missing or changed frozen context: {path}')
+                context = current
             if event.get('type') == 'response_item' and value.get('role') == 'user':
                 text_value = ''.join(c.get('text', '') for c in value.get('content', []))
                 if not text_value.startswith('<environment_context>'):
@@ -129,7 +145,7 @@ def audit_pair(task_id, phase):
 
     a, b = signature(original_trace), signature(harbor_traces[0])
     expected = (DATASET/task_id/'instruction.md').read_text()
-    if a != b or a['prompt'] != [expected] or not a['base']:
+    if not a['context'] or a != b or a['prompt'] != [expected] or not a['base']:
         raise RuntimeError(f'Actual paired prompt/context mismatch: {task_id}')
     pinned = OUTPUT/'base-instructions.txt'
     # Codex's custom-file loader removes the terminal newline. Historical
@@ -182,6 +198,7 @@ def prepare():
         'sanity_ids': SANITY, 'tasks': manifest,
     })
     patch = subprocess.check_output(['git', '-C', str(ROOT), 'diff', '--', 'src/de-bench-upgrade'])
+    (OUTPUT/'preflight').mkdir(exist_ok=True)
     (OUTPUT/'preflight/adapter-working-tree.patch').write_bytes(patch)
     print('Prepared and hash-recorded all 62 tasks', flush=True)
 

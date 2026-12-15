@@ -190,7 +190,27 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual((result / 'reward.txt').read_text(), '1\n')
 
-    def test_escaping_file_directory_and_chained_symlinks_are_rejected(self):
+    def test_venv_links_do_not_abort_oracle_scoring(self):
+        task, work, _ = self.security_workspace()
+        module(task / 'solution/apply.py', 'overlay').apply(task / 'solution/overlay', work)
+        subprocess.run([sys.executable, '-m', 'venv', '--without-pip', '--symlinks',
+                        str(work / '.venv')], check=True)
+        for ignored in (False, True):
+            if ignored:
+                (work / '.venv/.gitignore').write_text('*\n')
+            proc, result = self.run_verifier(task, work)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual((result / 'reward.txt').read_text(), '1\n')
+            self.assertNotIn(b'.venv/bin/python', (result / 'changes.patch').read_bytes())
+
+    def test_verifier_uses_separate_environment(self):
+        import tomllib
+        task, _, _ = self.security_workspace()
+        config = tomllib.loads((task / 'task.toml').read_text())
+        self.assertEqual(config['verifier']['environment_mode'], 'separate')
+        self.assertEqual(config['artifacts'], ['/work'])
+
+    def test_escaping_file_directory_and_chained_symlinks_are_omitted(self):
         task, work, git = self.security_workspace()
         for target, name in [(task / 'tests/oracle/solution/dags/daily_report.py', 'leak.txt'),
                              (task / 'tests/oracle/solution', 'leak-dir'),
@@ -201,9 +221,9 @@ class CorpusTest(unittest.TestCase):
                 (work / 'chained-leak').symlink_to(name)
                 try:
                     proc, result = self.run_verifier(task, work)
-                    self.assertNotEqual(proc.returncode, 0)
-                    self.assertIn('Unsafe submission symlink', proc.stderr)
-                    self.assertFalse((result / 'reward.txt').exists())
+                    self.assertEqual(proc.returncode, 0, proc.stderr)
+                    self.assertEqual((result / 'reward.txt').read_text(), '0\n')
+                    self.assertNotIn(b'120000', (result / 'changes.patch').read_bytes())
                 finally:
                     link.unlink(); (work / 'chained-leak').unlink()
 
@@ -222,18 +242,18 @@ class CorpusTest(unittest.TestCase):
         dag.unlink()
         dag.symlink_to(task / 'tests/oracle/solution/dags/daily_report.py')
         proc, result = self.run_verifier(task, work)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertIn('Unsafe submission symlink', proc.stderr)
-        self.assertFalse((result / 'reward.txt').exists())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual((result / 'reward.txt').read_text(), '0\n')
+        self.assertNotIn(b'120000', (result / 'changes.patch').read_bytes())
 
-    def test_escaping_symlink_restored_from_stash_is_rejected(self):
+    def test_escaping_symlink_restored_from_stash_is_omitted(self):
         task, work, git = self.security_workspace()
         (work / 'leak').symlink_to(task / 'tests/oracle/solution')
         git('stash', 'push', '-u', '-m', 'hidden link')
         proc, result = self.run_verifier(task, work)
-        self.assertNotEqual(proc.returncode, 0)
-        self.assertIn('Unsafe submission symlink', proc.stderr)
-        self.assertFalse((result / 'reward.txt').exists())
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertEqual((result / 'reward.txt').read_text(), '0\n')
+        self.assertNotIn(b'120000', (result / 'changes.patch').read_bytes())
 
     def test_packed_stashes_recover_with_untrusted_metadata_ignored(self):
         task, work, git = self.security_workspace()

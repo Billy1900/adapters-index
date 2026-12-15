@@ -1,4 +1,5 @@
 version = "1.0"
+artifacts = ["/work"]
 
 [task]
 name = "astronomer/__TASK_ID__"
@@ -12,6 +13,7 @@ tags = ["airflow", "migration", "de-bench", "scoring-smoke"]
 timeout_sec = __TIMEOUT__
 
 [verifier]
+environment_mode = "separate"
 timeout_sec = 180
 
 [environment]

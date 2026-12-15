@@ -14,6 +14,7 @@ import subprocess
 import sys
 import time
 
+from crosscheck_local_parity import validate_replay
 from run_local_parity import ADAPTER, MODEL, OUTPUT, SANITY, audit_pair, check_quota, verify_manifest, write
 
 
@@ -24,6 +25,27 @@ def stats(values):
             'sample_sem': statistics.stdev(values) / math.sqrt(len(values))}
 
 
+def crosscheck_phase(phase, expected, *, reuse):
+    """Never overwrite a partial replay or trust a summary alone on resume."""
+    base = OUTPUT/phase
+    report = base/'crosschecks.json'
+    log_path = OUTPUT/(phase+'-crosschecks.log')
+    if not report.exists():
+        if log_path.exists() or (base/'crosschecks').exists():
+            raise RuntimeError(f'Partial cross-scoring checkpoint requires review: {phase}')
+        with log_path.open('x') as log:
+            subprocess.run([sys.executable, str(ADAPTER/'scripts/crosscheck_local_parity.py'), phase],
+                           stdout=log, stderr=subprocess.STDOUT, check=True)
+    elif not reuse:
+        raise FileExistsError(report)
+    rows = json.loads(report.read_text())
+    if (len(rows) != len(expected) or {row['task_id'] for row in rows} != set(expected)
+            or not all(row.get('both_submissions_match_all_check_decisions') is True for row in rows)):
+        raise RuntimeError(f'Incomplete cross-scoring checkpoint: {phase}')
+    for task_id in expected:
+        validate_replay(base, task_id)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--resume', action='store_true')
@@ -32,10 +54,7 @@ def main():
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     verify_manifest()
     check_quota()
-    sanity = json.loads((OUTPUT/'sanity/crosschecks.json').read_text())
-    if {row['task_id'] for row in sanity} != set(SANITY) or not all(
-            row['both_submissions_match_all_check_decisions'] for row in sanity):
-        raise RuntimeError('Paired sanity cross-scoring gate is incomplete')
+    crosscheck_phase('sanity', SANITY, reuse=True)
     for task_id in SANITY:
         audit_pair(task_id, 'sanity')
     measured = []
@@ -52,12 +71,7 @@ def main():
         # Review each actual submission against both scorers before scaling.
         write(OUTPUT/'pipeline-status.json', {'status':'checking','phase':phase,
               'pid':os.getpid(),'updated_at_unix':time.time()})
-        with (OUTPUT/(phase+'-crosschecks.log')).open('x') as log:
-            subprocess.run([sys.executable,str(ADAPTER/'scripts/crosscheck_local_parity.py'),phase],
-                           stdout=log,stderr=subprocess.STDOUT,check=True)
-        crosschecks = json.loads((OUTPUT/phase/'crosschecks.json').read_text())
-        if len(crosschecks) != 62 or not all(r['both_submissions_match_all_check_decisions'] for r in crosschecks):
-            raise RuntimeError('Incomplete cross-scoring checkpoint')
+        crosscheck_phase(phase, [row['task_id'] for row in summary['rows']], reuse=args.resume)
         disagreements = [r for r in summary['rows'] if r['original'] != r['harbor']]
         write(OUTPUT/phase/'checkpoint.json', {
             'all_actual_prompt_context_pairs_match': True,

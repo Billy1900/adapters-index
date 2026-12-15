@@ -33,11 +33,13 @@ external verifier, and no solution deletion manifests. Some checks named
   output exclusions are extracted from its source, and stashed changes recovered
   in a temporary copy before capture. Recovery imports only validated Git objects
   and commit IDs into a fresh repository; submitted Git configuration, hooks,
-  alternates and inherited Git settings are never used. Escaping file/directory
-  symlinks are rejected before capture, after stash recovery and before scoring.
+  alternates and inherited Git settings are never used. The verifier skips
+  external symlinks during capture and stash recovery, then checks the reconstructed tree before
+  scoring. Virtualenv interpreter links do not abort grading.
 - Keeps scorer and reference answers outside the Docker build context. They are
-  supplied by Harbor for verification, after the agent completes. Reference
-  overlays support `.deleted` globs without allowing paths outside the workspace.
+  supplied to a fresh verifier container. Harbor transfers the submitted
+  `/work` artifact, including Git data for stash recovery, into that container.
+  Reference overlays support `.deleted` globs without allowing paths outside the workspace.
 - Produces stable names, source hashes, complete inventory, and explicit selection.
   Unsupported runtime features fail closed rather than dropping their checks.
 - `upstream-runtime` (default) installs a locked adaptation of the upstream runtime;
@@ -138,10 +140,10 @@ the contributor; reviewer approval of the revised plan is not claimed.
 
 From the repository root, use the recorded Harbor environment and commands in
 [parity-plan.md](parity-plan.md): `run_local_parity.py prepare`, `oracle`, `sanity`,
-then `run_full_local_parity.py`. The latter runs rounds in order with offline
-cross-scoring between rounds. `--resume` validates existing paired results before
-reuse and refuses partial attempts. The original and Harbor sides share the
-locked image, 2 CPU / 4 GiB limits, task timeouts and workspace context.
+then `run_full_local_parity.py`. The latter runs offline cross-scoring for sanity
+and each full round. On `--resume` it checks task coverage and both saved replay
+verdicts against the recorded checks. Partial attempts stop for review.
+The original and Harbor sides share the locked image, 2 CPU / 4 GiB limits, task timeouts and workspace context.
 
 Reproduce local scoring comparisons (no model calls and no Modal):
 
@@ -174,6 +176,10 @@ de-bench prove --world upgrade-v2 --tasks \
 That Modal command has **not** been run. The completed agent experiment follows
 paired sanity → one full paired round → rounds two and three, using local Docker
 on both sides. It does not establish equivalence with the Modal platform.
+
+The published 372 model runs predate verifier isolation. The subsequent
+Oracle and regression runs use the separate verifier. See
+[review validation](validation/review-82.json) for their scope.
 
 ## Notes & Caveats
 

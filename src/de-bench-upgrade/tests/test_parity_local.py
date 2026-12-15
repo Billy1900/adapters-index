@@ -41,7 +41,10 @@ class PreflightTest(unittest.TestCase):
     def test_stops_before_launch_when_capacity_is_unknown_or_exhausted(self):
         with self.assertRaisesRegex(RuntimeError, 'No observed'):
             parity.check_quota()
-        for quota in ({'primary': {'used_percent': 90}},
+        for quota in ({'primary': None, 'secondary': None}, {},
+                      {'primary': {}}, {'primary': {'used_percent': False}},
+                      {'primary': {'used_percent': -1}}, {'primary': {'used_percent': float('nan')}},
+                      {'primary': {'used_percent': 90}},
                       {'secondary': {'used_percent': 99}},
                       {'spend_control_reached': True}):
             parity.write(parity.OUTPUT/'latest-quota.json', quota)
@@ -49,6 +52,12 @@ class PreflightTest(unittest.TestCase):
                 parity.check_quota()
         parity.write(parity.OUTPUT/'latest-quota.json', {'primary': {'used_percent': 9}})
         parity.check_quota()
+
+    def test_missing_new_measurement_cannot_reuse_old_capacity(self):
+        parity.write(parity.OUTPUT/'latest-quota.json', {'primary': {'used_percent': 9}})
+        parity.validate_sessions([self.session()])
+        with self.assertRaisesRegex(RuntimeError, 'No observed'):
+            parity.check_quota()
 
     def test_pair_audit_rejects_prompt_drift(self):
         old_dataset = parity.DATASET
@@ -61,12 +70,20 @@ class PreflightTest(unittest.TestCase):
         paths = [parity.OUTPUT/'sanity/original'/task/'session.jsonl',
                  parity.OUTPUT/'sanity/harbor'/task/'trial/agent/sessions/trace.jsonl']
         events = [dict(type='session_meta', payload=dict(base_instructions={'text':'base'})),
-                  dict(type='turn_context', payload=dict(model='gpt-6-astra', effort='medium', cwd='/work')),
+                  dict(type='turn_context', payload=dict(model='gpt-6-astra', effort='medium', cwd='/work',
+                                                         approval_policy='never', sandbox_policy={'type':'restricted'})),
                   dict(type='response_item', payload=dict(role='user', content=[{'text':'original task'}]))]
         for path in paths:
             path.parent.mkdir(parents=True)
             path.write_text('\n'.join(json.dumps(e) for e in events))
         self.assertTrue(parity.audit_pair(task, 'sanity')['matched'])
+        for key, value in [('cwd', '/elsewhere'), ('approval_policy', 'always'),
+                           ('sandbox_policy', {'type': 'other'})]:
+            earlier = dict(type='turn_context', payload={**events[1]['payload'], key: value})
+            paths[1].write_text('\n'.join(json.dumps(e) for e in [earlier, *events]))
+            with self.assertRaisesRegex(RuntimeError, 'frozen context'):
+                parity.audit_pair(task, 'sanity')
+        paths[1].write_text('\n'.join(json.dumps(e) for e in events))
         (parity.OUTPUT/'base-instructions.txt').write_text('base\n')
         self.assertTrue(parity.audit_pair(task, 'sanity')['matched'])
         (parity.OUTPUT/'base-instructions.txt').write_text('base')

@@ -54,6 +54,14 @@ def check(task_id, phase='sanity'):
         run(['docker','cp',f'{cid}:/out/result.json',dest/'original-patch-harbor-score.json'],capture_output=True)
     finally:
         run(['docker','rm','-f',cid],capture_output=True)
+    return validate_replay(base, task_id)
+
+
+def validate_replay(base, task_id):
+    """Compare both saved replay results with the recorded per-check decisions."""
+    original = base/'original'/task_id
+    harbor, = (base/'harbor'/task_id).glob('*/verifier')
+    dest = base/'crosschecks'/task_id
     pairs = [(harbor/'result.json',dest/'harbor-patch-original-score.json'),
              (original/'score.json',dest/'original-patch-harbor-score.json')]
     for recorded,replayed in pairs:

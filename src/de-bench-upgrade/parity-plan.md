@@ -97,17 +97,20 @@ tmp/de-bench-parity/harbor-venv/bin/python src/de-bench-upgrade/scripts/run_loca
 tmp/de-bench-parity/harbor-venv/bin/python src/de-bench-upgrade/scripts/run_local_parity.py oracle
 tmp/de-bench-parity/harbor-venv/bin/python src/de-bench-upgrade/scripts/run_local_parity.py sanity
 # Inspect paired trajectories, actual model/effort, resources and failures first.
-tmp/de-bench-parity/harbor-venv/bin/python src/de-bench-upgrade/scripts/run_local_parity.py round-1
-# Inspect round 1 before expanding repetitions.
-tmp/de-bench-parity/harbor-venv/bin/python src/de-bench-upgrade/scripts/run_local_parity.py round-2
-tmp/de-bench-parity/harbor-venv/bin/python src/de-bench-upgrade/scripts/run_local_parity.py round-3
+tmp/de-bench-parity/harbor-venv/bin/python src/de-bench-upgrade/scripts/run_full_local_parity.py
 ```
+
+The full controller runs the offline sanity crosscheck before round 1 and
+checks both submissions after each round. On resume it verifies the task IDs
+and saved per-check decisions before reusing a report. A partial replay needs
+manual inspection. Each session must keep the same model, effort, working
+directory, approval policy and sandbox policy across turns.
 
 The controller refuses to overwrite attempts or regenerate inputs after execution
 has started. A failed launch remains evidence and requires an explicitly recorded
 retry rather than rerunning the same output directory. It checks generated-file
 hashes and the frozen image ID before each phase, and verifies actual Codex version,
-model and reasoning effort from native session traces. At 90% usage in either
+model and reasoning effort from native session traces. Without a valid usage measurement or at 90% usage in either
 reported subscription window, it stops before launching another model trial.
 Opaque provider credit units are recorded as returned and are not interpreted as
 US dollars. This is a capacity stop rule, not a guarantee that all 382 executions
