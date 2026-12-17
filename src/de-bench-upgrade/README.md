@@ -29,9 +29,13 @@ external verifier, and no solution deletion manifests. Some checks named
   and the original binary `pass` aggregation. Legacy `scoring.weights` fields
   are not the metric used by de-bench's current `score_workspace` entry point.
 - Captures a binary patch against the original private workspace, then rebuilds
-  a clean scoring tree. Agent commits do not hide modifications. Upstream runtime
-  output exclusions are extracted from its source, and stashed changes recovered
-  in a temporary copy before capture. Recovery imports only validated Git objects
+  a clean scoring tree. Committed edits to baseline files remain visible.
+  Upstream stages changes in the agent's repository, so a new ignored file
+  committed with `git add -f` stays tracked. The verifier uses a fresh Git index
+  to avoid trusting submitted metadata. It omits that file if the submitted
+  `.gitignore` still excludes it, which can change the patch seen by the scorer.
+- Extracts runtime output exclusions from upstream source and recovers stashed
+  changes in a temporary copy before capture. Recovery imports only validated Git objects
   and commit IDs into a fresh repository; submitted Git configuration, hooks,
   alternates and inherited Git settings are never used. The verifier skips
   external symlinks during capture and stash recovery, then checks the reconstructed tree before

@@ -134,6 +134,32 @@ class CorpusTest(unittest.TestCase):
                               capture_output=True, text=True, env=env)
         return proc, result
 
+    def test_force_added_ignored_file_differs_from_upstream_capture(self):
+        task, work, git = self.security_workspace()
+        baseline = git('rev-parse', 'HEAD').decode().strip()
+        module(task / 'solution/apply.py', 'overlay').apply(task / 'solution/overlay', work)
+        with (work / '.gitignore').open('a') as rules:
+            rules.write('\nignored.txt\n')
+        (work / 'ignored.txt').write_text('inert fixture\n')
+        git('add', '-A')
+        git('add', '-f', 'ignored.txt')
+        git('-c', 'user.name=test', '-c', 'user.email=test@localhost', 'commit', '-qm', 'solution')
+
+        # Upstream stages in the existing repository, retaining the force-added file.
+        excludes = json.loads((task / 'tests/config.json').read_text())['add_excludes']
+        git('add', '-A', *excludes)
+        upstream = git('diff', '--cached', '--binary', baseline)
+        proc, result = self.run_verifier(task, work)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        captured = (result / 'changes.patch').read_bytes()
+        for patch in (upstream, captured):
+            self.assertIn(b'diff --git a/.gitignore b/.gitignore', patch)
+            self.assertIn(b'diff --git a/dags/daily_report.py b/dags/daily_report.py', patch)
+        ignored = b'diff --git a/ignored.txt b/ignored.txt'
+        self.assertIn(ignored, upstream)
+        self.assertNotIn(ignored, captured)
+        self.assertEqual((result / 'reward.txt').read_text(), '1\n')
+
     def test_stash_recovery_never_executes_submitted_git_configuration(self):
         task, work, git = self.security_workspace()
         module(task / 'solution/apply.py', 'overlay').apply(task / 'solution/overlay', work)
